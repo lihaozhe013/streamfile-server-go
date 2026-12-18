@@ -142,7 +142,12 @@ func blockedDirectories(paths model.RuntimePaths, privateFilesEnabled bool) []st
 }
 
 func ListPublicDirectory(directoryPath string, paths model.RuntimePaths, privateFilesEnabled bool) ([]model.FileEntry, error) {
-	entries, err := os.ReadDir(directoryPath)
+	directory, err := os.Open(directoryPath)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := directory.ReadDir(-1)
+	_ = directory.Close()
 	if err != nil {
 		return nil, err
 	}

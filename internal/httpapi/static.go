@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"html"
 	"net/http"
 	"net/url"
 	"os"
@@ -76,7 +77,9 @@ func (app *App) tryDiskStaticMount(writer *responseWriter, request *http.Request
 				location += "?" + request.URL.RawQuery
 			}
 			writer.Header().Set("Location", location)
-			writer.WriteHeader(http.StatusMovedPermanently)
+			body := "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Redirecting</title>\n</head>\n<body>\n<pre>Redirecting to " +
+				html.EscapeString(location) + "</pre>\n</body>\n</html>\n"
+			writeBytes(writer, request, http.StatusMovedPermanently, "text/html; charset=UTF-8", []byte(body))
 			return true, nil
 		}
 		indexPath := filepath.Join(fullPath, "index.html")

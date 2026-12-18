@@ -188,7 +188,7 @@ func parseMkdirBody(writer *responseWriter, request *http.Request) (any, error) 
 	}
 	var value any
 	if err := json.Unmarshal(data, &value); err != nil {
-		return nil, fail(http.StatusBadRequest, err.Error())
+		return nil, fail(http.StatusBadRequest, "JSON Parse error: "+err.Error())
 	}
 	return value, nil
 }

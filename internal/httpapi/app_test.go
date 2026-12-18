@@ -731,6 +731,25 @@ func TestMarksLargeFilesAndMarkdownForProxySpeedLimiting(t *testing.T) {
 			t.Fatalf("range response: %d headers=%v bytes=%d", response.StatusCode, response.Header, len(body))
 		}
 
+		rangeRequest, _ := http.NewRequest(http.MethodGet, baseURL+"/files/folder/large.bin?raw=1", nil)
+		rangeRequest.Header.Set("Range", "bytes=999999999-")
+		rangeResponse, err := http.DefaultClient.Do(rangeRequest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rangeBody, _ := io.ReadAll(rangeResponse.Body)
+		_ = rangeResponse.Body.Close()
+		if rangeResponse.StatusCode != 416 ||
+			string(rangeBody) != `{"error":"Range Not Satisfiable"}` ||
+			rangeResponse.Header.Get("Content-Range") != "bytes */2097152" ||
+			rangeResponse.Header.Get("Accept-Ranges") != "bytes" ||
+			rangeResponse.Header.Get("Cache-Control") != "public, max-age=0" ||
+			rangeResponse.Header.Get("Content-Type") != "application/octet-stream; charset=utf-8" ||
+			rangeResponse.Header.Get("ETag") == "" ||
+			rangeResponse.Header.Get("Last-Modified") == "" {
+			t.Fatalf("unsatisfiable range response: %d headers=%v body=%q", rangeResponse.StatusCode, rangeResponse.Header, rangeBody)
+		}
+
 		response, bodyText := get(t, baseURL+"/api/markdown-content?path=folder/large.md")
 		if response.StatusCode != 200 ||
 			response.Header.Get("X-Accel-Limit-Rate") != "524288" ||
@@ -972,6 +991,16 @@ func TestMkdirRejectsOversizedJsonPayload(t *testing.T) {
 		response, _ := postJSON(t, baseURL, "/api/mkdir", payload)
 		if response.StatusCode != 413 {
 			t.Fatalf("oversized mkdir status = %d", response.StatusCode)
+		}
+	})
+}
+
+func TestMkdirRejectsMalformedJsonWithParseError(t *testing.T) {
+	withServer(t, nil, func(baseURL string, _ *fixture) {
+		response, body := postJSON(t, baseURL, "/api/mkdir", `{`)
+		message := decodeJSON[map[string]string](t, body)["error"]
+		if response.StatusCode != 400 || !strings.HasPrefix(message, "JSON Parse error: ") {
+			t.Fatalf("malformed mkdir json: %d %s", response.StatusCode, body)
 		}
 	})
 }

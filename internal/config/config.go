@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/lihaozhe013/streamfile-server-go/internal/logging"
 	"github.com/lihaozhe013/streamfile-server-go/internal/model"
@@ -284,26 +285,71 @@ func ensureConfigFile(configPath, dataRoot string) error {
 	if pathExists(configPath) {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o777); err != nil {
+	configDirectory := filepath.Dir(configPath)
+	if err := os.MkdirAll(configDirectory, 0o777); err != nil {
 		return fmt.Errorf("Unable to create config.yaml at %s: %w", configPath, err)
 	}
-	file, err := os.OpenFile(configPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-	if err != nil {
-		if errors.Is(err, os.ErrExist) && pathExists(configPath) {
-			return nil
+
+	// Stage the full template before making it visible under config.yaml, so a
+	// concurrent first start never observes a partially written file.
+	var tempPath string
+	var file *os.File
+	var err error
+	for attempt := 0; attempt < 100; attempt++ {
+		tempPath = filepath.Join(
+			configDirectory,
+			fmt.Sprintf(".config.yaml-%d-%d-%d.tmp", os.Getpid(), time.Now().UnixNano(), attempt),
+		)
+		file, err = os.OpenFile(tempPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if err == nil {
+			break
 		}
+		if !errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("Unable to create config.yaml at %s: %w", configPath, err)
+		}
+	}
+	if file == nil {
 		return fmt.Errorf("Unable to create config.yaml at %s: %w", configPath, err)
 	}
 	_, writeErr := file.WriteString(defaultConfigTemplate)
 	closeErr := file.Close()
 	if writeErr != nil {
-		_ = os.Remove(configPath)
+		_ = os.Remove(tempPath)
 		return fmt.Errorf("Unable to create config.yaml at %s: %w", configPath, writeErr)
 	}
 	if closeErr != nil {
-		_ = os.Remove(configPath)
+		_ = os.Remove(tempPath)
 		return fmt.Errorf("Unable to create config.yaml at %s: %w", configPath, closeErr)
 	}
+
+	linkErr := os.Link(tempPath, configPath)
+	if linkErr == nil {
+		_ = os.Remove(tempPath)
+	} else if errors.Is(linkErr, os.ErrExist) || pathExists(configPath) {
+		_ = os.Remove(tempPath)
+		return nil
+	} else {
+		// Filesystems without hard links fall back to exclusive creation.
+		_ = os.Remove(tempPath)
+		direct, directErr := os.OpenFile(configPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if directErr != nil {
+			if errors.Is(directErr, os.ErrExist) && pathExists(configPath) {
+				return nil
+			}
+			return fmt.Errorf("Unable to create config.yaml at %s: %w", configPath, directErr)
+		}
+		_, directWriteErr := direct.WriteString(defaultConfigTemplate)
+		directCloseErr := direct.Close()
+		if directWriteErr != nil {
+			_ = os.Remove(configPath)
+			return fmt.Errorf("Unable to create config.yaml at %s: %w", configPath, directWriteErr)
+		}
+		if directCloseErr != nil {
+			_ = os.Remove(configPath)
+			return fmt.Errorf("Unable to create config.yaml at %s: %w", configPath, directCloseErr)
+		}
+	}
+
 	if err := os.MkdirAll(dataRoot, 0o777); err != nil {
 		return fmt.Errorf("Unable to create config.yaml at %s: %w", configPath, err)
 	}

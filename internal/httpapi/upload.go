@@ -26,6 +26,17 @@ func fallbackUploadName() string {
 	return fmt.Sprintf("upload-%d", time.Now().UnixMilli())
 }
 
+// latin1OriginalName mirrors Multer's file.originalname, which preserves the
+// filename parameter bytes decoded as latin1. The staging filename is decoded
+// to UTF-8 separately so Unicode names are stored and returned correctly.
+func latin1OriginalName(name string) string {
+	var builder strings.Builder
+	for index := 0; index < len(name); index++ {
+		builder.WriteRune(rune(name[index]))
+	}
+	return builder.String()
+}
+
 func safeUploadName(rawName string) string {
 	name := strings.ToValidUTF8(rawName, "\uFFFD")
 	name = strings.ReplaceAll(name, "\\", "/")
@@ -114,7 +125,7 @@ func (app *App) handleUpload(writer *responseWriter, request *http.Request) erro
 			}
 			fileMeta = model.UploadFile{
 				FieldName:    fieldName,
-				OriginalName: safeName,
+				OriginalName: latin1OriginalName(safeName),
 				Encoding:     encoding,
 				MimeType:     mimeType,
 				Destination:  app.runtime.Paths.IncomingDir,

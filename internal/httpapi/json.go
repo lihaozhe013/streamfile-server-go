@@ -32,11 +32,40 @@ type errorResponse struct {
 
 type responseWriter struct {
 	http.ResponseWriter
-	wroteHeader bool
+	wroteHeader    bool
+	suppressBody   bool
+	rangeErrorBody []byte
+	rangeErrorType string
+	rangeErrorCC   string
+	rangeErrorETag string
+	rangeErrorLM   string
+	rangeErrorHead bool
 }
 
 func (writer *responseWriter) WriteHeader(status int) {
 	if writer.wroteHeader {
+		return
+	}
+	if status == http.StatusRequestedRangeNotSatisfiable && writer.rangeErrorBody != nil {
+		writer.wroteHeader = true
+		writer.Header().Del("X-Content-Type-Options")
+		writer.Header().Set("Content-Type", withUTF8Charset(writer.rangeErrorType))
+		if writer.rangeErrorCC != "" {
+			writer.Header().Set("Cache-Control", writer.rangeErrorCC)
+		}
+		if writer.rangeErrorETag != "" {
+			writer.Header().Set("ETag", writer.rangeErrorETag)
+		}
+		if writer.rangeErrorLM != "" {
+			writer.Header().Set("Last-Modified", writer.rangeErrorLM)
+		}
+		writer.Header().Set("Accept-Ranges", "bytes")
+		writer.Header().Set("Content-Length", strconv.Itoa(len(writer.rangeErrorBody)))
+		writer.ResponseWriter.WriteHeader(status)
+		writer.suppressBody = true
+		if !writer.rangeErrorHead {
+			_, _ = writer.ResponseWriter.Write(writer.rangeErrorBody)
+		}
 		return
 	}
 	writer.wroteHeader = true
@@ -45,7 +74,20 @@ func (writer *responseWriter) WriteHeader(status int) {
 
 func (writer *responseWriter) Write(data []byte) (int, error) {
 	writer.wroteHeader = true
+	if writer.suppressBody {
+		return len(data), nil
+	}
 	return writer.ResponseWriter.Write(data)
+}
+
+func withUTF8Charset(contentType string) string {
+	if contentType == "" {
+		return "text/plain; charset=utf-8"
+	}
+	if strings.Contains(strings.ToLower(contentType), "charset=") {
+		return contentType
+	}
+	return contentType + "; charset=utf-8"
 }
 
 func writeJSON(writer *responseWriter, request *http.Request, status int, payload any) error {

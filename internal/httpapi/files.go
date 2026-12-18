@@ -102,6 +102,21 @@ func (app *App) serveDiskFile(writer *responseWriter, request *http.Request, fil
 	writer.Header().Set("Content-Type", mimeTypeFor(filePath))
 	writer.Header().Set("Cache-Control", "public, max-age=0")
 	writer.Header().Set("ETag", fmt.Sprintf("W/\"%x-%x\"", info.Size(), info.ModTime().UnixMilli()))
+	originalContentType := writer.Header().Get("Content-Type")
+	writer.rangeErrorBody = []byte(`{"error":"Range Not Satisfiable"}`)
+	writer.rangeErrorType = originalContentType
+	writer.rangeErrorCC = writer.Header().Get("Cache-Control")
+	writer.rangeErrorETag = writer.Header().Get("ETag")
+	writer.rangeErrorLM = info.ModTime().UTC().Format(http.TimeFormat)
+	writer.rangeErrorHead = request.Method == http.MethodHead
+	defer func() {
+		writer.rangeErrorBody = nil
+		writer.rangeErrorType = ""
+		writer.rangeErrorCC = ""
+		writer.rangeErrorETag = ""
+		writer.rangeErrorLM = ""
+		writer.rangeErrorHead = false
+	}()
 	http.ServeContent(writer, request, filepath.Base(filePath), info.ModTime(), file)
 	return nil
 }
@@ -140,6 +155,7 @@ func (app *App) sendNotFoundPage(writer *responseWriter, request *http.Request) 
 		writer.Header().Set("Cache-Control", "public, max-age=0")
 		writer.Header().Set("ETag", fmt.Sprintf("W/\"%x-%x\"", info.Size(), info.ModTime().UnixMilli()))
 	}
+	writer.Header().Set("Accept-Ranges", "bytes")
 	writeBytes(writer, request, http.StatusNotFound, mimeTypeFor(path), data)
 	return nil
 }
