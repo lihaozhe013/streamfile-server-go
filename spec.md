@@ -52,6 +52,12 @@ file in the same change. If code and this document disagree, fix both.
 - Logging is a best-effort append to `<data root>/debug.log`; write failures
   are swallowed. 5xx errors also emit `[backend_error]` to stderr. `LOG_LEVEL`
   is a reserved name only; no log-level override is implemented.
+- After the listener binds, startup prints a compact human-readable banner and
+  status block to stdout: a block `STREAMFILE` wordmark, `Server started on
+port <port>`, and the local URL. ANSI styling is used only when stdout and
+  the environment support it and is disabled by `NO_COLOR` or `TERM=dumb`;
+  redirected output and service managers receive plain text. This summary is
+  console presentation only, not a log, and is not written to `debug.log`.
 - Tests and callers can inject
   `config.LoadRuntimeConfig(config.LoadOptions{HomeDir, ConfigPath, PublicSource})`;
   there are no `STREAMFILE_*` environment variables.

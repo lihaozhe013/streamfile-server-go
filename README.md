@@ -100,6 +100,10 @@ resolves through the home-based layout regardless of the working directory;
 production never searches parent directories. To customize, copy
 `config.yaml.example` to `~/.config/stream-file-server/config.yaml`.
 
+On startup the server prints a compact StreamFile banner with the listening
+port and local URL; set `NO_COLOR=1` (or `TERM=dumb`) for plain text. Runtime
+logs are appended to `~/.local/stream-file-server/debug.log`, not stdout.
+
 ## Standalone binaries
 
 ```bash

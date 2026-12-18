@@ -44,10 +44,12 @@ Backend (`cmd/streamfile-server` and `internal`):
   renames; `internal/search` recursive search; `internal/subtitles` SRT/WebVTT
   and encodings; `internal/traffic` per-process request and transfer limits;
   `internal/config` config template, validation, home layout, public-source
-  resolution; `internal/logging`; `internal/media` extension list;
-  `internal/model` shared types; `internal/webui` embedded asset manifest
-- `internal/httpapi/*_test.go`, `internal/config/config_test.go`, and
-  `internal/traffic/limits_test.go` run with `go test ./...`
+  resolution; `internal/logging`; `internal/startup` terminal wordmark and
+  startup summary; `internal/media` extension list; `internal/model` shared
+  types; `internal/webui` embedded asset manifest
+- `internal/httpapi/*_test.go`, `internal/config/config_test.go`,
+  `internal/startup/startup_test.go`, and `internal/traffic/limits_test.go`
+  run with `go test ./...`
 
 Frontend (`src/frontend/app`):
 
@@ -90,16 +92,16 @@ backend runs without a watcher, so restart it after Go or config edits.
 
 ## Task starting points
 
-| Change                                    | Start here                                                                                                                                                                         |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| file URLs, raw, tiers, symlinks           | `internal/httpapi/files.go`, `internal/httpapi/static.go`, `internal/files/files.go`, `internal/httpapi/app_test.go`                                                               |
-| JSON API                                  | `internal/httpapi/api.go`, `src/frontend/app/src/lib/api.ts`, tests                                                                                                                |
-| uploads, mkdir, destinations              | `internal/httpapi/upload.go`, `internal/upload/upload.go`, `internal/httpapi/api.go`, tests                                                                                        |
-| subtitles and encodings                   | `internal/httpapi/subtitles.go`, `internal/subtitles/subtitles.go`, `internal/httpapi/subtitles_test.go`                                                                           |
-| config, logging, startup, build packaging | `internal/config/config.go`, `internal/config/default.yaml`, `cmd/streamfile-server/main.go`, `internal/webui/assets.go`, `scripts/build/build.ts`, config tests                   |
-| traffic limits                            | `internal/traffic/limits.go`, `internal/httpapi/app.go`, `internal/httpapi/json.go`, `internal/traffic/limits_test.go`                                                             |
-| directory, markdown, media UI             | `src/frontend/app/src/routes/`, `src/frontend/app/src/lib/paths.ts`, `e2e/`                                                                                                        |
-| build, release, CI, Linux service         | `scripts/build/build.ts`, `scripts/build/build-binaries.ts`, `.github/workflows/build.yml`, `VERSION`, `docs/nginx-public.location.conf`, `docs/streamfile-server.service.example` |
+| Change                                    | Start here                                                                                                                                                                                    |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| file URLs, raw, tiers, symlinks           | `internal/httpapi/files.go`, `internal/httpapi/static.go`, `internal/files/files.go`, `internal/httpapi/app_test.go`                                                                          |
+| JSON API                                  | `internal/httpapi/api.go`, `src/frontend/app/src/lib/api.ts`, tests                                                                                                                           |
+| uploads, mkdir, destinations              | `internal/httpapi/upload.go`, `internal/upload/upload.go`, `internal/httpapi/api.go`, tests                                                                                                   |
+| subtitles and encodings                   | `internal/httpapi/subtitles.go`, `internal/subtitles/subtitles.go`, `internal/httpapi/subtitles_test.go`                                                                                      |
+| config, logging, startup, build packaging | `internal/config/config.go`, `internal/config/default.yaml`, `cmd/streamfile-server/main.go`, `internal/startup/`, `internal/webui/assets.go`, `scripts/build/build.ts`, config/startup tests |
+| traffic limits                            | `internal/traffic/limits.go`, `internal/httpapi/app.go`, `internal/httpapi/json.go`, `internal/traffic/limits_test.go`                                                                        |
+| directory, markdown, media UI             | `src/frontend/app/src/routes/`, `src/frontend/app/src/lib/paths.ts`, `e2e/`                                                                                                                   |
+| build, release, CI, Linux service         | `scripts/build/build.ts`, `scripts/build/build-binaries.ts`, `.github/workflows/build.yml`, `VERSION`, `docs/nginx-public.location.conf`, `docs/streamfile-server.service.example`            |
 
 ## Guardrails
 
@@ -117,11 +119,18 @@ backend runs without a watcher, so restart it after Go or config edits.
 - Keep `cmd/streamfile-server/main.go`, `httpapi.App.ServeHTTP`, and route
   coordinators thin; backend behavior goes into the focused `internal`
   packages with tests.
-- Logs go to `debug.log` in the data root (`~/.local/stream-file-server/`),
-  never stdout. Keep the stable bracketed prefixes (`[backend_server]`,
-  `[backend_config]`, `[upload]`, `[global_dev]`, `[backend_dev]`) so log lines
-  stay filterable. 5xx errors also write `[backend_error]` to stderr.
-  `LOG_LEVEL` is a reserved name only; no log-level override exists today.
+- Runtime logs go to `debug.log` in the data root
+  (`~/.local/stream-file-server/`), never stdout. The only normal stdout output
+  is the concise startup wordmark/status block from `internal/startup`, printed
+  once after the listener binds; keep it short, honor `NO_COLOR`/`TERM=dumb`,
+  and do not move request or error logs to stdout. Keep the stable bracketed
+  prefixes (`[backend_server]`, `[backend_config]`, `[upload]`, `[global_dev]`,
+  `[backend_dev]`) so log lines stay filterable. 5xx errors also write
+  `[backend_error]` to stderr. `LOG_LEVEL` is a reserved name only; no
+  log-level override exists today.
+- `scripts/dev.mjs` inherits stdout for the backend process so the startup
+  wordmark is not prefixed line-by-line; frontend stdout and all stderr streams
+  remain line-prefixed.
 - `dist/streamfile-server` (`.exe` on Windows), `dist/public/**`, `dist/bin/**`,
   and generated `internal/webui/assets/**` other than `.gitkeep` are
   build-owned. Runtime state lives only in the home-based layout, never in

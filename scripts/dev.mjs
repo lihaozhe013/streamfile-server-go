@@ -23,14 +23,16 @@ const commands = [
     command: backendBinary,
     args: [],
     cwd: projectDirectory,
-    env: process.env
+    env: process.env,
+    inheritStdout: true
   },
   {
     label: 'frontend',
     command: 'bun',
     args: ['run', 'dev'],
     cwd: path.join(projectDirectory, 'src', 'frontend', 'app'),
-    env: { ...process.env, BACKEND_URL: backendUrl }
+    env: { ...process.env, BACKEND_URL: backendUrl },
+    inheritStdout: false
   }
 ];
 
@@ -53,15 +55,17 @@ function stopChildren(signal = 'SIGTERM') {
   }
 }
 
-for (const { label, command, args, cwd, env } of commands) {
+for (const { label, command, args, cwd, env, inheritStdout } of commands) {
   const child = spawn(command, args, {
     cwd,
     env,
-    stdio: ['inherit', 'pipe', 'pipe']
+    stdio: ['inherit', inheritStdout ? 'inherit' : 'pipe', 'pipe']
   });
   children.push(child);
 
-  child.stdout.on('data', (chunk) => writePrefixed(label, chunk));
+  if (child.stdout) {
+    child.stdout.on('data', (chunk) => writePrefixed(label, chunk));
+  }
   child.stderr.on('data', (chunk) => writePrefixed(label, chunk));
   child.on('error', (error) => {
     console.error(`[global_dev] ${label} failed to start: ${error.message}`);

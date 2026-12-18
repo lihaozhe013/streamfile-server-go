@@ -16,6 +16,7 @@ import (
 	"github.com/lihaozhe013/streamfile-server-go/internal/config"
 	"github.com/lihaozhe013/streamfile-server-go/internal/httpapi"
 	"github.com/lihaozhe013/streamfile-server-go/internal/logging"
+	"github.com/lihaozhe013/streamfile-server-go/internal/startup"
 	"github.com/lihaozhe013/streamfile-server-go/internal/webui"
 )
 
@@ -60,6 +61,17 @@ func main() {
 		runtime.Paths.DataRoot,
 		fmt.Sprintf("[backend_server] Server started: http://%s:%d", logHost, runtime.Server.Port),
 	)
+	displayHost := runtime.Server.Host
+	if displayHost == "0.0.0.0" || displayHost == "::" || displayHost == "" {
+		displayHost = config.GetLocalIP()
+		if displayHost == "0.0.0.0" || displayHost == "::" {
+			displayHost = "127.0.0.1"
+		}
+	}
+	startup.Print(os.Stdout, startup.Summary{
+		Port:     runtime.Server.Port,
+		LocalURL: "http://" + net.JoinHostPort(displayHost, strconv.Itoa(runtime.Server.Port)),
+	})
 
 	serveResult := make(chan error, 1)
 	go func() {
