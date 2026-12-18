@@ -15,9 +15,9 @@ file in the same change. If code and this document disagree, fix both.
   configuration lives at `~/.config/stream-file-server/config.yaml` and the
   data root at `~/.local/stream-file-server/` (holds `files/`,
   `files/incoming/`, `files/private-files/`, and `debug.log`). The process cwd
-  is irrelevant. On Linux/macOS `os.UserHomeDir()` honors `$HOME`, which is how
-  containers relocate everything (the Docker image sets `HOME=/app/data`); on
-  Windows it uses the user profile environment.
+  is irrelevant. On Linux/macOS `os.UserHomeDir()` honors `$HOME`, so isolated
+  runs can relocate config and data by setting it; on Windows it uses the user
+  profile environment.
 - Configuration is that single file only; parent directories are never
   searched. A missing file is generated from the template embedded in the Go
   binary (`internal/config/default.yaml` via `go:embed`; there is no on-disk
@@ -250,20 +250,18 @@ Errors are JSON `{ "error": string }`.
   Runtime state (config, files, logs) never lives in `dist/`; it always
   resolves through the home-based layout.
 - Production: `cd dist && ./streamfile-server` (`.exe` on Windows). The Go
-  binary is self-contained with `CGO_ENABLED=0`. The Dockerfile copies the
-  Linux x64 executable from `dist/bin` into `/app/server` of an Alpine image and sets
-  `HOME=/app/data`; `.container/compose.yaml` mounts the host
-  `~/.config/stream-file-server` and `~/.local/stream-file-server` directories
-  at the matching paths under `/app/data`, so the container shares the same
-  layout as a native binary.
+  binary is self-contained with `CGO_ENABLED=0`. Distribution is standalone
+  executables only: do not add a Dockerfile, Compose file, container image, or
+  container registry job. The lighter Go distribution intentionally excludes
+  container packaging.
 - CI (`.github/workflows/build.yml`) runs on pushes to the `build` branch or
   manual dispatch. It installs Go from `go.mod`, Bun 1.4.2, and Node.js 24,
-  runs tests, then builds the Docker input and four binaries once. Docker Hub
-  receives `latest` and the repo-root `VERSION` tag; package versions do not
-  drive the tag. After the Docker push succeeds, CI replaces the `nightly`
+  runs tests, and builds the four standalone binaries once. It has no Docker
+  or container image build/publish step. CI then replaces the `nightly`
   prerelease and moves its tag to the build commit. The release contains
   separate Windows x64, Linux x64, Linux arm64, and macOS arm64 executables
-  plus `SHA256SUMS.txt`.
+  plus `SHA256SUMS.txt`. The repo-root `VERSION` drives the binary artifact
+  names, not package versions.
 
 ## Testing contract
 
@@ -291,3 +289,4 @@ Do not change these without an explicit request and a matching `spec.md` entry:
 - File access tiers, hidden-entry semantics, and the file-symlink exception.
 - Config generation/validation semantics and the home-based path layout.
 - Legacy search URL compatibility and the `/public` static mount.
+- Standalone-executable distribution with no Docker/container packaging.

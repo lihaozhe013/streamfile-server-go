@@ -5,6 +5,11 @@ browsing files, uploading content, viewing Markdown, and playing media. It
 serves the local filesystem directly; there is no database, authentication, or
 user management.
 
+This Go version is intentionally standalone and lightweight: it ships as Go
+executables only. Do not package or publish Docker/container images, and do not
+add Dockerfiles or Compose files. The repository and CI have no container build
+or registry publishing step.
+
 - `spec.md` is the authoritative behavior contract (URLs, API, access tiers,
   config, build).
 - `AGENTS.md` describes the repository layout and agent workflow.
@@ -24,8 +29,7 @@ bun install
 
 On first startup the server creates `~/.config/stream-file-server/config.yaml`
 and the data directories under `~/.local/stream-file-server/`. All platforms
-use the same home-based layout; on Linux and macOS `$HOME` relocates it, which
-is how the Docker image redirects everything.
+use the same home-based layout; on Linux and macOS `$HOME` relocates it.
 
 ## Development
 
@@ -165,26 +169,15 @@ Set `publicTrafficLimits: true` for a public read-only deployment to limit
 request volume and concurrent large downloads. Bandwidth limiting requires the
 recommended Nginx proxy; see [public deployment](docs/public-deployment.md).
 
-## Containers and CI
+## Release and CI
 
-`.container/Dockerfile` copies the Linux x64 standalone binary produced by
-`bun run build:binaries` (CI downloads that artifact) into an Alpine image as
-`/app/server` and sets `HOME=/app/data`. `.container/compose.yaml` mounts the
-host home directories so container and native installs share one layout:
+This project ships standalone executables only. There is no Dockerfile, Compose
+configuration, container image, or container registry publishing job, and none
+should be added.
 
-```yaml
-volumes:
-  - ~/.config/stream-file-server:/app/data/.config/stream-file-server
-  - ~/.local/stream-file-server:/app/data/.local/stream-file-server
-```
-
-Requires Docker Compose v2.21+ for `~` expansion; `${HOME}/...` works on older
-versions. The container runs as root, so files it creates in the mounted
-directories are root-owned on Linux; add a `user:` override if that matters.
-
-Pushes to the `build` branch, or a manual workflow run, publish the Docker Hub
-image with `latest` and the repo-root `VERSION` tag. After the image is pushed,
-CI updates the [`nightly` prerelease](https://github.com/lihaozhe013/streamfile-server-go/releases/tag/nightly)
+Pushes to the `build` branch, or a manual workflow run, run the Go and frontend
+tests, cross-compile the four standalone binaries, and update the
+[`nightly` prerelease](https://github.com/lihaozhe013/streamfile-server-go/releases/tag/nightly)
 to the build commit. Download the Windows x64, Linux x64, Linux arm64, or macOS
 arm64 executable separately; `SHA256SUMS.txt` contains their checksums.
 

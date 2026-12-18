@@ -29,21 +29,16 @@ direct URLs into the private directory are served.
 
 ## Keep the backend private
 
-Run the container with `.container/compose.public.yaml` instead of the regular
-Compose file. It publishes port 3000 only on `127.0.0.1`:
-
-```bash
-docker compose -f .container/compose.public.yaml up -d
-```
-
-For a native `streamfile-server` binary, set `server.host: '127.0.0.1'` in the
-same config file. Do not publish or forward port 3000 from the public network.
+No container image is provided; run the standalone `streamfile-server` binary
+directly. Set `server.host: '127.0.0.1'` in the config file so port 3000 is
+reachable only from Nginx on the same host. Do not publish or forward port 3000
+from the public network.
 
 ## Configure Nginx
 
 Use your HTTPS server block and certificate management. Copy
-`.container/nginx-public.location.conf` into an Nginx snippet and include it
-inside that server block. For example:
+`docs/nginx-public.location.conf` into an Nginx snippet and include it inside
+that server block. For example:
 
 ```nginx
 server {

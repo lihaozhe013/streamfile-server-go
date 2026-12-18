@@ -8,9 +8,6 @@ dist/
 /src/frontend/app/test-results
 /src/frontend/app/playwright-report
 config.yaml
-/.container/config.yaml
-/.container/files/
-/.container/files
 /public/
 *.pyc
 *.log

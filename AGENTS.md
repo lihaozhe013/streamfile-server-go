@@ -99,7 +99,7 @@ backend runs without a watcher, so restart it after Go or config edits.
 | config, logging, startup, build packaging | `internal/config/config.go`, `internal/config/default.yaml`, `cmd/streamfile-server/main.go`, `internal/webui/assets.go`, `scripts/build/build.ts`, config tests |
 | traffic limits                            | `internal/traffic/limits.go`, `internal/httpapi/app.go`, `internal/httpapi/json.go`, `internal/traffic/limits_test.go`                                           |
 | directory, markdown, media UI             | `src/frontend/app/src/routes/`, `src/frontend/app/src/lib/paths.ts`, `e2e/`                                                                                      |
-| build, release, containers                | `scripts/build/build.ts`, `scripts/build/build-binaries.ts`, `.container/`, `.github/workflows/build.yml`, `VERSION`                                             |
+| build, release, CI                        | `scripts/build/build.ts`, `scripts/build/build-binaries.ts`, `.github/workflows/build.yml`, `VERSION`, `docs/nginx-public.location.conf`                         |
 
 ## Guardrails
 
@@ -126,6 +126,9 @@ backend runs without a watcher, so restart it after Go or config edits.
   and generated `internal/webui/assets/**` other than `.gitkeep` are
   build-owned. Runtime state lives only in the home-based layout, never in
   `dist/`.
+- Distribution is standalone Go executables only. Do not add a Dockerfile,
+  Compose file, container image, or container build/publish job; the Go
+  version intentionally stays lightweight and container-free.
 
 ## Traps
 
@@ -175,8 +178,8 @@ backend runs without a watcher, so restart it after Go or config edits.
   via `go:embed`. First-start generation stages a temp file and publishes it
   atomically; keep that property because config tests start loads concurrently.
   Config/data/log paths resolve from `os.UserHomeDir()`, not cwd or the binary
-  directory; containers relocate everything with `HOME` (`HOME=/app/data` in
-  the image). On Windows the home comes from the user profile environment.
+  directory; service managers and tests relocate everything with `HOME`. On
+  Windows the home comes from the user profile environment.
 - `HOME` overrides in tests must use `LoadOptions{HomeDir, ...}` (or a temp
   home), not process-global environment changes. `LoadOptions.PublicSource`
   models embedded assets versus a local entry `public` directory so public
@@ -223,8 +226,8 @@ backend runs without a watcher, so restart it after Go or config edits.
 - `.gitignore` ignores generated files in the root `public/` and
   `internal/webui/assets/` except `.gitkeep`; `src/frontend/public/` is the
   Vite static directory and must stay tracked, as must `.gitkeep`.
-- `VERSION`, not `package.json` or `go.mod`, drives the Docker image tag and the
-  binary artifact names in CI.
+- `VERSION`, not `package.json` or `go.mod`, drives the binary artifact names
+  in CI.
 - `files/` (under the data root) may contain symlinks to files outside the
   repository. Treat its contents as user data.
 - `/files/<dir>/` serves a custom `index.html` when present instead of the SPA.
