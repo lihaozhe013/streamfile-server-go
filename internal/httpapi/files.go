@@ -1,0 +1,162 @@
+package httpapi
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/lihaozhe013/streamfile-server-go/internal/files"
+	"github.com/lihaozhe013/streamfile-server-go/internal/media"
+	"github.com/lihaozhe013/streamfile-server-go/internal/traffic"
+)
+
+func (app *App) handleFiles(writer *responseWriter, request *http.Request) error {
+	rawRelativePath := strings.TrimPrefix(escapedPath(request), "/files")
+	relativePath, ok := files.DecodeRoutePath(rawRelativePath)
+	if !ok {
+		return fail(http.StatusBadRequest, "Invalid file path")
+	}
+
+	fullPath, ok := files.ResolveWithinDirectory(app.runtime.Paths.FilesDir, relativePath)
+	if !ok {
+		return fail(http.StatusForbidden, "Access denied")
+	}
+	if files.IsIncomingPath(app.runtime.Paths, fullPath) {
+		return fail(http.StatusForbidden, "Access denied")
+	}
+	if !app.runtime.Features.PrivateFiles && files.IsPrivatePath(app.runtime.Paths, fullPath) {
+		return fail(http.StatusForbidden, "Access denied")
+	}
+
+	stats, err := os.Stat(fullPath)
+	if err != nil {
+		return app.sendNotFoundPage(writer, request)
+	}
+
+	if stats.IsDir() {
+		if !files.IsSafeExistingPath(app.runtime.Paths.FilesDir, fullPath) ||
+			(!app.runtime.Features.PrivateFiles && files.IsPrivateRealPath(app.runtime.Paths, fullPath)) {
+			return app.sendNotFoundPage(writer, request)
+		}
+		customIndexPath := filepath.Join(fullPath, "index.html")
+		if files.IsSafeExistingPath(app.runtime.Paths.FilesDir, customIndexPath) {
+			indexStats, err := os.Stat(customIndexPath)
+			if err != nil {
+				return err
+			}
+			return app.sendDataFile(writer, request, customIndexPath, indexStats.Size())
+		}
+		return app.sendSpaShell(writer, request)
+	}
+
+	blocked := []string{app.runtime.Paths.IncomingDir}
+	if !app.runtime.Features.PrivateFiles {
+		blocked = append(blocked, app.runtime.Paths.PrivateDir)
+	}
+	if !files.IsAccessibleFilePath(app.runtime.Paths.FilesDir, fullPath, blocked) {
+		return app.sendNotFoundPage(writer, request)
+	}
+
+	if rawValue, ok := queryString(request, "raw"); ok && rawValue == "1" {
+		return app.sendDataFile(writer, request, fullPath, stats.Size())
+	}
+
+	extension := strings.ToLower(files.Extname(fullPath))
+	if extension == ".md" || media.IsMediaExtension(extension) {
+		return app.sendSpaShell(writer, request)
+	}
+	return app.sendDataFile(writer, request, fullPath, stats.Size())
+}
+
+func (app *App) sendDataFile(writer *responseWriter, request *http.Request, filePath string, fileSize int64) error {
+	if app.limiter == nil || request.Method == http.MethodHead || fileSize <= traffic.LargeTransferBytes {
+		return app.serveDiskFile(writer, request, filePath)
+	}
+	release, ok := app.limiter.AcquireTransfer(clientAddress(request))
+	if !ok {
+		app.sendTrafficLimitResponse(writer, request)
+		return nil
+	}
+	defer release()
+	writer.Header().Set("X-Accel-Limit-Rate", strconv.Itoa(traffic.ProxyBytesPerSecond))
+	writer.Header().Set("X-Accel-Buffering", "yes")
+	return app.serveDiskFile(writer, request, filePath)
+}
+
+func (app *App) serveDiskFile(writer *responseWriter, request *http.Request, filePath string) error {
+	file, err := os.Open(filePath)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return fail(http.StatusNotFound, "File not found")
+	}
+	writer.Header().Set("Content-Type", mimeTypeFor(filePath))
+	writer.Header().Set("Cache-Control", "public, max-age=0")
+	writer.Header().Set("ETag", fmt.Sprintf("W/\"%x-%x\"", info.Size(), info.ModTime().UnixMilli()))
+	http.ServeContent(writer, request, filepath.Base(filePath), info.ModTime(), file)
+	return nil
+}
+
+func (app *App) sendSpaShell(writer *responseWriter, request *http.Request) error {
+	if app.runtime.Paths.PublicEmbedded {
+		assets := app.runtime.Assets
+		if assets == nil || !assets.Has("index.html") {
+			return fmt.Errorf("SPA shell is missing from embedded assets. Run bun run build before starting the production server.")
+		}
+		return app.serveEmbeddedAsset(writer, request, http.StatusOK, "index.html")
+	}
+	if _, err := os.Stat(app.runtime.Paths.SpaShellPath); err != nil {
+		return fmt.Errorf(
+			"SPA shell is missing at %s. Run bun run build before starting the production server.",
+			app.runtime.Paths.SpaShellPath,
+		)
+	}
+	return app.serveDiskFile(writer, request, app.runtime.Paths.SpaShellPath)
+}
+
+func (app *App) sendNotFoundPage(writer *responseWriter, request *http.Request) error {
+	if app.runtime.Paths.PublicEmbedded {
+		assets := app.runtime.Assets
+		if assets == nil || !assets.Has("404-index.html") {
+			return fmt.Errorf("404 page is missing from embedded assets. Run bun run build before starting the production server.")
+		}
+		return app.serveEmbeddedAsset(writer, request, http.StatusNotFound, "404-index.html")
+	}
+	path := app.runtime.Paths.NotFoundPath
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if info, err := os.Stat(path); err == nil {
+		writer.Header().Set("Cache-Control", "public, max-age=0")
+		writer.Header().Set("ETag", fmt.Sprintf("W/\"%x-%x\"", info.Size(), info.ModTime().UnixMilli()))
+	}
+	writeBytes(writer, request, http.StatusNotFound, mimeTypeFor(path), data)
+	return nil
+}
+
+func (app *App) serveEmbeddedAsset(writer *responseWriter, request *http.Request, status int, assetName string) error {
+	data, err := app.runtime.Assets.ReadFile(assetName)
+	if err != nil {
+		return err
+	}
+	writeBytes(writer, request, status, mimeTypeFor(assetName), data)
+	return nil
+}
+
+func (app *App) blockedDirectories() []string {
+	paths := app.runtime.Paths
+	if app.runtime.Features.PrivateFiles {
+		return []string{paths.IncomingDir}
+	}
+	return []string{paths.IncomingDir, paths.PrivateDir}
+}
