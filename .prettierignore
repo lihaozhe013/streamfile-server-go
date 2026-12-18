@@ -8,5 +8,6 @@ src/frontend/public/markdown-viewer/
 src/frontend/public/styles.css
 src/frontend/public/assets/
 files/
-# Packaged config template: keep its double-quoted style; config tests assert it.
-src/backend/config/default.yaml
+internal/webui/assets/
+# Packaged config template: keep its double-quoted style.
+internal/config/default.yaml

@@ -1,0 +1,20 @@
+/files/
+/files
+node_modules/
+.DS_Store
+._.DS_Store
+dist/
+/src/frontend/public/styles.css
+/src/frontend/app/test-results
+/src/frontend/app/playwright-report
+config.yaml
+/.container/config.yaml
+/.container/files/
+/.container/files
+/public/
+*.pyc
+*.log
+
+# Generated SPA assets staged into the Go embed directory during builds.
+/internal/webui/assets/*
+!/internal/webui/assets/.gitkeep

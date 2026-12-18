@@ -1,0 +1,25 @@
+{
+  "name": "streamfile-server-go",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.2",
+  "workspaces": [
+    "src/frontend/app"
+  ],
+  "scripts": {
+    "preinstall": "bunx only-allow bun",
+    "format": "go fmt ./... && prettier --write .",
+    "dev": "bun scripts/dev.mjs",
+    "dev:backend": "bun scripts/dev-backend.mjs",
+    "dev:frontend": "bun run --cwd src/frontend/app dev",
+    "typecheck": "go vet ./... && bun run --cwd src/frontend/app typecheck",
+    "test": "go test ./... && bun run --cwd src/frontend/app test",
+    "test:e2e": "bun run --cwd src/frontend/app test:e2e",
+    "build": "bun scripts/build/build.ts",
+    "build:binaries": "bun scripts/build/build-binaries.ts"
+  },
+  "devDependencies": {
+    "prettier": "3.9.9"
+  }
+}
