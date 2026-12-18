@@ -113,6 +113,36 @@ run it; on first start it creates its config under `~/.config/stream-file-server
 and stores data under `~/.local/stream-file-server/`. Setting `$HOME` (or
 `%USERPROFILE%` on Windows) relocates both.
 
+## Linux systemd service
+
+An example unit lives at
+[`docs/streamfile-server.service.example`](docs/streamfile-server.service.example).
+It runs the recommended install path `/usr/local/bin/streamfile-server` as the
+dedicated system user `streamfile-server` with
+`HOME=/var/lib/streamfile-server`. The generated default configuration listens
+on port 3000. Config, data, and logs then live under that home:
+
+- `/var/lib/streamfile-server/.config/stream-file-server/config.yaml`
+- `/var/lib/streamfile-server/.local/stream-file-server/`
+- `/var/lib/streamfile-server/.local/stream-file-server/debug.log`
+
+Build or locate a Linux binary, install it, create the service account, and
+enable the example unit (replace `<version>` with the value in `VERSION`):
+
+```bash
+sudo install -Dm755 dist/bin/streamfile-server-<version>-linux-x64 /usr/local/bin/streamfile-server
+sudo useradd --system --user-group --home-dir /var/lib/streamfile-server --create-home streamfile-server
+sudo install -Dm644 docs/streamfile-server.service.example /etc/systemd/system/streamfile-server.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now streamfile-server
+```
+
+Edit `/var/lib/streamfile-server/.config/stream-file-server/config.yaml` and
+restart the unit after changing settings. Check the service with
+`systemctl status streamfile-server` and inspect the `debug.log` path above
+when troubleshooting. For a public deployment behind Nginx, set
+`server.host: '127.0.0.1'` before starting.
+
 ## Video subtitles
 
 Place an SRT file beside a video with the same basename, such as `movie.mp4`
@@ -185,3 +215,4 @@ arm64 executable separately; `SHA256SUMS.txt` contains their checksums.
 
 - `spec.md` — behavior contract and protected surface.
 - `AGENTS.md` — repository map, commands, traps, verification.
+- `docs/streamfile-server.service.example` — example Linux systemd unit.

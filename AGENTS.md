@@ -90,16 +90,16 @@ backend runs without a watcher, so restart it after Go or config edits.
 
 ## Task starting points
 
-| Change                                    | Start here                                                                                                                                                       |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| file URLs, raw, tiers, symlinks           | `internal/httpapi/files.go`, `internal/httpapi/static.go`, `internal/files/files.go`, `internal/httpapi/app_test.go`                                             |
-| JSON API                                  | `internal/httpapi/api.go`, `src/frontend/app/src/lib/api.ts`, tests                                                                                              |
-| uploads, mkdir, destinations              | `internal/httpapi/upload.go`, `internal/upload/upload.go`, `internal/httpapi/api.go`, tests                                                                      |
-| subtitles and encodings                   | `internal/httpapi/subtitles.go`, `internal/subtitles/subtitles.go`, `internal/httpapi/subtitles_test.go`                                                         |
-| config, logging, startup, build packaging | `internal/config/config.go`, `internal/config/default.yaml`, `cmd/streamfile-server/main.go`, `internal/webui/assets.go`, `scripts/build/build.ts`, config tests |
-| traffic limits                            | `internal/traffic/limits.go`, `internal/httpapi/app.go`, `internal/httpapi/json.go`, `internal/traffic/limits_test.go`                                           |
-| directory, markdown, media UI             | `src/frontend/app/src/routes/`, `src/frontend/app/src/lib/paths.ts`, `e2e/`                                                                                      |
-| build, release, CI                        | `scripts/build/build.ts`, `scripts/build/build-binaries.ts`, `.github/workflows/build.yml`, `VERSION`, `docs/nginx-public.location.conf`                         |
+| Change                                    | Start here                                                                                                                                                                         |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| file URLs, raw, tiers, symlinks           | `internal/httpapi/files.go`, `internal/httpapi/static.go`, `internal/files/files.go`, `internal/httpapi/app_test.go`                                                               |
+| JSON API                                  | `internal/httpapi/api.go`, `src/frontend/app/src/lib/api.ts`, tests                                                                                                                |
+| uploads, mkdir, destinations              | `internal/httpapi/upload.go`, `internal/upload/upload.go`, `internal/httpapi/api.go`, tests                                                                                        |
+| subtitles and encodings                   | `internal/httpapi/subtitles.go`, `internal/subtitles/subtitles.go`, `internal/httpapi/subtitles_test.go`                                                                           |
+| config, logging, startup, build packaging | `internal/config/config.go`, `internal/config/default.yaml`, `cmd/streamfile-server/main.go`, `internal/webui/assets.go`, `scripts/build/build.ts`, config tests                   |
+| traffic limits                            | `internal/traffic/limits.go`, `internal/httpapi/app.go`, `internal/httpapi/json.go`, `internal/traffic/limits_test.go`                                                             |
+| directory, markdown, media UI             | `src/frontend/app/src/routes/`, `src/frontend/app/src/lib/paths.ts`, `e2e/`                                                                                                        |
+| build, release, CI, Linux service         | `scripts/build/build.ts`, `scripts/build/build-binaries.ts`, `.github/workflows/build.yml`, `VERSION`, `docs/nginx-public.location.conf`, `docs/streamfile-server.service.example` |
 
 ## Guardrails
 

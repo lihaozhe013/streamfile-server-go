@@ -254,6 +254,11 @@ Errors are JSON `{ "error": string }`.
   executables only: do not add a Dockerfile, Compose file, container image, or
   container registry job. The lighter Go distribution intentionally excludes
   container packaging.
+- The example Linux systemd unit is
+  `docs/streamfile-server.service.example`. It runs the recommended path
+  `/usr/local/bin/streamfile-server` as the `streamfile-server` system user
+  with `HOME=/var/lib/streamfile-server` and the default generated config on
+  port 3000.
 - CI (`.github/workflows/build.yml`) runs on pushes to the `build` branch or
   manual dispatch. It installs Go from `go.mod`, Bun 1.4.2, and Node.js 24,
   runs tests, and builds the four standalone binaries once. It has no Docker

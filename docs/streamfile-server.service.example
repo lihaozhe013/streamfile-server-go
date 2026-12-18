@@ -1,0 +1,45 @@
+# Example systemd unit for StreamFile Server Go on Linux.
+#
+# Recommended install path: /usr/local/bin/streamfile-server.
+# Copy this file to /etc/systemd/system/streamfile-server.service.
+# The generated default config listens on 0.0.0.0:3000.
+#
+# Create the service account before starting:
+#   sudo useradd --system --user-group \
+#     --home-dir /var/lib/streamfile-server \
+#     --create-home streamfile-server
+#
+# Runtime files under HOME=/var/lib/streamfile-server:
+#   .config/stream-file-server/config.yaml
+#   .local/stream-file-server/files/
+#   .local/stream-file-server/debug.log
+
+[Unit]
+Description=StreamFile Server Go
+Documentation=https://github.com/lihaozhe013/streamfile-server-go
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=streamfile-server
+Group=streamfile-server
+Environment=HOME=/var/lib/streamfile-server
+StateDirectory=streamfile-server
+ExecStart=/usr/local/bin/streamfile-server
+Restart=on-failure
+RestartSec=5
+
+# Keep the service confined to its own state/config directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/streamfile-server
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

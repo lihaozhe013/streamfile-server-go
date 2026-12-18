@@ -34,6 +34,12 @@ directly. Set `server.host: '127.0.0.1'` in the config file so port 3000 is
 reachable only from Nginx on the same host. Do not publish or forward port 3000
 from the public network.
 
+The example Linux unit `docs/streamfile-server.service.example` runs
+`/usr/local/bin/streamfile-server` with `HOME=/var/lib/streamfile-server`. For
+this public topology, set `server.host: '127.0.0.1'` in
+`/var/lib/streamfile-server/.config/stream-file-server/config.yaml` before
+starting the service.
+
 ## Configure Nginx
 
 Use your HTTPS server block and certificate management. Copy
