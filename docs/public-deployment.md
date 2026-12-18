@@ -1,6 +1,6 @@
 # Public read-only deployment
 
-This setup is for one Bun process behind one host-level Nginx reverse proxy.
+This setup is for one Go server process behind one host-level Nginx reverse proxy.
 Nginx terminates HTTPS. Only Nginx should be reachable from the internet; the
 application port must remain bound to loopback. The supplied proxy has no
 unconditional request, connection, or bandwidth limits.
@@ -36,7 +36,7 @@ Compose file. It publishes port 3000 only on `127.0.0.1`:
 docker compose -f .container/compose.public.yaml up -d
 ```
 
-For a native binary or `bun server.js`, set `server.host: '127.0.0.1'` in the
+For a native `streamfile-server` binary, set `server.host: '127.0.0.1'` in the
 same config file. Do not publish or forward port 3000 from the public network.
 
 ## Configure Nginx
@@ -58,16 +58,17 @@ server {
 Replace the domain, certificate paths, and snippet path with values for the
 host. The snippet overwrites incoming `X-Forwarded-For`,
 `X-Forwarded-Host`, and `X-Forwarded-Proto` before forwarding. Do not append
-user-supplied forwarding headers or allow an alternate public path to Bun.
+user-supplied forwarding headers or allow an alternate public path to the Go
+server.
 If a CDN is added later, configure Nginx to accept real-client IP information
 only from the CDN's published addresses, then recheck the forwarded address.
 
 Leave Nginx processing of `X-Accel-Limit-Rate` and `X-Accel-Buffering` enabled.
 The supplied snippet disables proxy buffering by default and disables proxy
-temporary files. When `publicTrafficLimits` is true, Bun sends both headers on
-responses backed by files larger than 1 MiB; Nginx enables bounded memory
+temporary files. When `publicTrafficLimits` is true, the server sends both
+headers on responses backed by files larger than 1 MiB; Nginx enables bounded memory
 buffering and applies the 512 KiB/s response limit. Buffering is required for
-the rate limit to work reliably. When the flag is false, Bun sends neither
+the rate limit to work reliably. When the flag is false, the server sends neither
 header and the proxy applies no limit. See the
 [Nginx rate-limit documentation](https://nginx.org/en/docs/http/ngx_http_core_module.html#limit_rate)
 and [proxy header documentation](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_ignore_headers).
