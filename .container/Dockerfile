@@ -1,7 +1,7 @@
-FROM oven/bun:1.4.2-alpine
+FROM alpine:3
 WORKDIR /app
-COPY dist/server.js /app/server.js
-COPY dist/public/ /app/public/
+COPY dist/bin/streamfile-server-*-linux-x64 /app/server
+RUN chmod +x /app/server
 ENV HOME=/app/data
 EXPOSE 3000
-CMD ["bun", "/app/server.js"]
+CMD ["/app/server"]
