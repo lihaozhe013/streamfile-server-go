@@ -77,8 +77,10 @@ port <port>`, and the local URL. ANSI styling is used only when stdout and
    Go's HTTP server rejects a request-target that it cannot parse before
    routing; that transport-level 400 uses plain text.
 2. Path inside `incoming/` -> 403. Missing path -> 404 with `404-index.html`.
-3. Directory: directory symlinks or realpaths escaping `files/` -> 404;
-   otherwise a safe `<dir>/index.html` is served if present, else the SPA shell.
+3. Directory: broken links, loops, or real targets inside a blocked directory
+   -> 404; otherwise a safe `<dir>/index.html` is served if present, else the
+   SPA shell. Directory symlinks are followed, including targets outside
+   `files/`, and appear as directory entries in listings and search.
 4. File: inaccessible or broken -> 404. `?raw=1` -> file bytes. `.md` and known
    media extensions -> SPA shell. Anything else (images, text, archives) ->
    file bytes.
@@ -87,15 +89,21 @@ port <port>`, and the local URL. ANSI styling is used only when stdout and
   private directory return 403 JSON `{error:'Access denied'}` before directory
   index or raw handling. File and directory symlink aliases resolving into it
   are inaccessible with the existing 404 behavior. The directory and files
-  remain on disk and hidden from listings and search. This is not authentication.
+  remain on disk and hidden from listings and search. When enabled, aliases
+  resolving into it stay hidden from listings and search while direct file
+  requests follow the enabled rule. This is not authentication.
 - When `features.homePage` is false, `GET /` returns 302 to `/files/` before
   static asset handling. A custom `files/index.html` keeps its usual priority
   at `/files/`.
 
-- Regular-file symlinks under `files/` are intentionally served even when the
-  real target is outside the file root; links whose target is inside
-  `incoming/` stay blocked. Directory symlinks and broken links stay
-  inaccessible. Do not weaken or "fix" this without an explicit request.
+- Symlinks under `files/` are intentionally followed even when the real target
+  is outside the file root. Regular-file symlinks serve their target bytes, and
+  directory symlinks are browsable, listed, searchable, and served through
+  their `/files/...` path. Lexical traversal and `..` escapes remain rejected
+  before filesystem resolution. Broken links, loops, and non-regular or missing
+  targets stay inaccessible. Any path whose real target is inside `incoming/`
+  stays blocked; targets inside `private-files/` follow the `privateFiles` flag
+  and stay hidden from listings and search.
 - Public assets are mounted at both `/` and `/public`; disk sources behave like
   the reference static mount, while embedded assets use the generated manifest.
   Both keep serving SPA assets. Unknown `/api/*` returns JSON
@@ -127,8 +135,9 @@ Errors are JSON `{ "error": string }`.
   and each result is `{file_name, file_path, relative_path}`. `file_path` is
   absolute; `relative_path` is POSIX-style. Invalid, protected, or missing `dir`
   returns HTTP 200 with `{error:'Invalid search path'}`. Matching is a
-  case-insensitive substring on basenames, recursive, excluding dot entries and
-  protected directories.
+  case-insensitive substring on basenames, recursive while following accessible
+  directory symlinks without cycles, excluding dot entries and protected
+  directories.
 - `GET /api/search/file_name=<name>/current_dir=<dir>`: legacy URL that must
   keep working and return the same payload.
 - `GET /api/markdown-content?path=<relative .md>`: returns
@@ -142,7 +151,8 @@ Errors are JSON `{ "error": string }`.
   missing/inaccessible files return 404; files above 5 MiB return 413; content
   that cannot be decoded with the chosen encoding or parsed as SRT returns 422.
   Errors use the normal JSON shape.
-  Regular-file symlinks retain the same direct-file access rule as `/files/*`.
+  Symlinks retain the same direct-file access rule as `/files/*`, including
+  directory symlinks and blocked real targets.
 - `POST /api/mkdir` with JSON `{path}`, body limit 16kb: returns
   `{created, relativePath}`; an existing directory returns `created:false`.
   Rejects empty, `.`, traversal, dot segments, and incoming/private targets
@@ -297,7 +307,7 @@ Do not change these without an explicit request and a matching `spec.md` entry:
 
 - Public URL shapes, percent-encoding, and `?raw=1` behavior.
 - API response fields, status codes, and JSON error shape.
-- File access tiers, hidden-entry semantics, and the file-symlink exception.
+- File access tiers, hidden-entry semantics, and the symlink access rules.
 - Config generation/validation semantics and the home-based path layout.
 - Legacy search URL compatibility and the `/public` static mount.
 - Standalone-executable distribution with no Docker/container packaging.

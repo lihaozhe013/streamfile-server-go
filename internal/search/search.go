@@ -1,7 +1,7 @@
 package search
 
 import (
-	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -10,9 +10,10 @@ import (
 	"github.com/lihaozhe013/streamfile-server-go/internal/model"
 )
 
-// SearchFilesInPath walks searchPath recursively without following directory
-// symlinks, matching basenames case-insensitively and filtering every result
-// through the same access guards used for direct file downloads.
+// SearchFilesInPath walks searchPath recursively, following directory symlinks
+// while guarding against cycles, matching basenames case-insensitively, and
+// filtering every result through the same access guards used for direct file
+// downloads.
 func SearchFilesInPath(fileName, searchPath string, paths model.RuntimePaths, privateFilesEnabled bool) ([]model.SearchResult, error) {
 	query := strings.ToLower(fileName)
 	blocked := []string{paths.IncomingDir}
@@ -21,32 +22,62 @@ func SearchFilesInPath(fileName, searchPath string, paths model.RuntimePaths, pr
 	}
 
 	var candidates []string
-	walkErr := filepath.WalkDir(searchPath, func(current string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			if current == searchPath {
-				return walkErr
+	ancestors := make(map[string]bool)
+	var walk func(directory string) error
+	walk = func(directory string) error {
+		realDirectory, err := filepath.EvalSymlinks(directory)
+		if err != nil {
+			return nil
+		}
+		realDirectory, err = filepath.Abs(realDirectory)
+		if err != nil || ancestors[realDirectory] {
+			return nil
+		}
+		ancestors[realDirectory] = true
+		defer delete(ancestors, realDirectory)
+
+		entries, err := os.ReadDir(directory)
+		if err != nil {
+			if directory == searchPath {
+				return err
 			}
-			if entry != nil && entry.IsDir() {
-				return filepath.SkipDir
+			return nil
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") {
+				continue
 			}
-			return nil
-		}
-		if current == searchPath {
-			return nil
-		}
-		if strings.HasPrefix(entry.Name(), ".") {
-			if entry.IsDir() {
-				return filepath.SkipDir
+			current := filepath.Join(directory, name)
+			if files.IsIncomingPath(paths, current) || files.IsPrivatePath(paths, current) {
+				continue
 			}
-			return nil
+			stats, err := os.Stat(current)
+			if err != nil {
+				continue
+			}
+			if stats.IsDir() {
+				if !files.IsAccessibleDirectory(paths.FilesDir, current, blocked) ||
+					files.IsIncomingRealPath(paths, current) ||
+					files.IsPrivateRealPath(paths, current) {
+					continue
+				}
+				_ = walk(current)
+				continue
+			}
+			if !strings.Contains(strings.ToLower(name), query) {
+				continue
+			}
+			if !files.IsAccessibleFilePath(paths.FilesDir, current, blocked) ||
+				files.IsIncomingRealPath(paths, current) ||
+				files.IsPrivateRealPath(paths, current) {
+				continue
+			}
+			candidates = append(candidates, current)
 		}
-		if !strings.Contains(strings.ToLower(entry.Name()), query) {
-			return nil
-		}
-		candidates = append(candidates, current)
 		return nil
-	})
-	if walkErr != nil {
+	}
+	if walkErr := walk(searchPath); walkErr != nil {
 		return []model.SearchResult{}, nil
 	}
 
@@ -56,7 +87,8 @@ func SearchFilesInPath(fileName, searchPath string, paths model.RuntimePaths, pr
 		if err != nil || !files.IsWithinDirectory(paths.FilesDir, candidate) {
 			continue
 		}
-		if files.IsPrivatePath(paths, candidate) || files.IsIncomingPath(paths, candidate) {
+		if files.IsPrivatePath(paths, candidate) || files.IsIncomingPath(paths, candidate) ||
+			files.IsPrivateRealPath(paths, candidate) || files.IsIncomingRealPath(paths, candidate) {
 			continue
 		}
 		hasDotSegment := false

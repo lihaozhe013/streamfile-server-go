@@ -112,9 +112,10 @@ backend runs without a watcher, so restart it after Go or config edits.
   `files/private-files/` stays hidden from listings and search but is served by
   direct URL. There is no authentication anywhere: never describe
   `private-files` as access control.
-- Never weaken traversal, directory-symlink, upload-destination, or SPA
-  fallback protections. Regular-file symlinks under `files/` are intentionally
-  served even when their targets are outside the file root.
+- Never weaken traversal, protected-directory, upload-destination, or SPA
+  fallback protections. Symlinks under `files/` (both files and directories)
+  are intentionally followed even when their targets are outside the file
+  root, except targets inside `incoming/` or disabled `private-files/`.
 - Keep unknown `/api/*` JSON 404s separate from the SPA fallback.
 - Keep `cmd/streamfile-server/main.go`, `httpapi.App.ServeHTTP`, and route
   coordinators thin; backend behavior goes into the focused `internal`
@@ -207,9 +208,9 @@ backend runs without a watcher, so restart it after Go or config edits.
   separators, increasing cue times, and WebVTT tag sanitization. Decode UTF-8
   strictly; fall back to GB18030 with `x/text` and reject replacement runes.
   Files over 5 MiB are 413, undecodable/unparseable input is 422, and paths
-  outside direct-file access rules (incoming, disabled private, directory
-  symlinks) return 403/404 before conversion. Keep the HEAD validation path
-  aligned with GET and preserve the large-file limiter headers.
+  outside direct-file access rules (incoming, disabled private, broken or
+  blocked symlink targets) return 403/404 before conversion. Keep the HEAD
+  validation path aligned with GET and preserve the large-file limiter headers.
 - Public traffic limits are per process and in-memory. Check-and-consume
   bucket tokens and concurrent slots under the mutex, then release every slot
   with `defer` even when file sends fail or the client disconnects. Only
@@ -237,8 +238,8 @@ backend runs without a watcher, so restart it after Go or config edits.
   Vite static directory and must stay tracked, as must `.gitkeep`.
 - `VERSION`, not `package.json` or `go.mod`, drives the binary artifact names
   in CI.
-- `files/` (under the data root) may contain symlinks to files outside the
-  repository. Treat its contents as user data.
+- `files/` (under the data root) may contain file and directory symlinks to
+  targets outside the repository. Treat its contents as user data.
 - `/files/<dir>/` serves a custom `index.html` when present instead of the SPA.
 - Build scripts run the frontend build and Go compile in sequence; `prepare`
   stages assets and `clean` removes everything except `.gitkeep` in `finally`.

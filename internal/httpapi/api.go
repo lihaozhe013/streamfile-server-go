@@ -36,10 +36,11 @@ func (app *App) handleListFiles(writer *responseWriter, request *http.Request) e
 	}
 	if files.IsIncomingPath(app.runtime.Paths, fullPath) ||
 		files.IsPrivatePath(app.runtime.Paths, fullPath) ||
-		(!app.runtime.Features.PrivateFiles && files.IsPrivateRealPath(app.runtime.Paths, fullPath)) {
+		files.IsIncomingRealPath(app.runtime.Paths, fullPath) ||
+		files.IsPrivateRealPath(app.runtime.Paths, fullPath) {
 		return fail(http.StatusForbidden, "Access denied")
 	}
-	if !files.IsSafeExistingPath(app.runtime.Paths.FilesDir, fullPath) {
+	if !files.IsAccessibleDirectory(app.runtime.Paths.FilesDir, fullPath, app.blockedDirectories()) {
 		return fail(http.StatusInternalServerError, "Failed to read directory")
 	}
 	entries, err := files.ListPublicDirectory(fullPath, app.runtime.Paths, app.runtime.Features.PrivateFiles)
@@ -92,8 +93,9 @@ func (app *App) handleSearch(writer *responseWriter, request *http.Request, lega
 	}
 	if files.IsIncomingPath(app.runtime.Paths, searchPath) ||
 		files.IsPrivatePath(app.runtime.Paths, searchPath) ||
-		(!app.runtime.Features.PrivateFiles && files.IsPrivateRealPath(app.runtime.Paths, searchPath)) ||
-		!files.IsSafeExistingPath(app.runtime.Paths.FilesDir, searchPath) {
+		files.IsIncomingRealPath(app.runtime.Paths, searchPath) ||
+		files.IsPrivateRealPath(app.runtime.Paths, searchPath) ||
+		!files.IsAccessibleDirectory(app.runtime.Paths.FilesDir, searchPath, app.blockedDirectories()) {
 		return writeJSON(writer, request, http.StatusOK, errorResponse{Error: "Invalid search path"})
 	}
 

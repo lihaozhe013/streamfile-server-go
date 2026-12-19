@@ -316,7 +316,7 @@ func TestSupportsNestedPathsMarkdownAPIAndLegacySearchURLs(t *testing.T) {
 	})
 }
 
-func TestSupportsFileSymlinksWithoutFollowingDirectorySymlinks(t *testing.T) {
+func TestSupportsFileAndDirectorySymlinks(t *testing.T) {
 	withServer(t, nil, func(baseURL string, f *fixture) {
 		response, _ := get(t, baseURL+"/api/list-files?path="+url.QueryEscape("../outside"))
 		if response.StatusCode != 400 {
@@ -340,6 +340,7 @@ func TestSupportsFileSymlinksWithoutFollowingDirectorySymlinks(t *testing.T) {
 		mustWriteFile(t, outsideMarkdown, "# External note\n")
 		mustMkdirAll(t, outsideDirectory)
 		mustWriteFile(t, filepath.Join(outsideDirectory, "hidden.txt"), "hidden")
+		mustWriteFile(t, filepath.Join(outsideDirectory, "nested-clip.mp4"), "nested media")
 		if err := os.Symlink(outsideMedia, mediaLink); err != nil {
 			t.Skipf("symlinks unavailable: %v", err)
 		}
@@ -359,8 +360,12 @@ func TestSupportsFileSymlinksWithoutFollowingDirectorySymlinks(t *testing.T) {
 		if entry == nil || entry.IsDirectory {
 			t.Fatalf("linked file entry missing or wrong: %+v", entry)
 		}
-		if hasEntry(entries, "linked-directory") || hasEntry(entries, "broken.mp4") {
-			t.Fatalf("linked directory or broken link should be hidden: %+v", entries)
+		directoryEntry := findEntry(entries, "linked-directory")
+		if directoryEntry == nil || !directoryEntry.IsDirectory {
+			t.Fatalf("linked directory entry missing or wrong: %+v", directoryEntry)
+		}
+		if hasEntry(entries, "broken.mp4") {
+			t.Fatalf("broken link should be hidden: %+v", entries)
 		}
 
 		if response, body := get(t, baseURL+"/files/linked-clip.mp4"); response.StatusCode != 200 || !strings.Contains(body, "<title>SPA</title>") {
@@ -382,8 +387,31 @@ func TestSupportsFileSymlinksWithoutFollowingDirectorySymlinks(t *testing.T) {
 		if response.StatusCode != 200 || decodeJSON[model.SearchResponse](t, body).Count != 1 {
 			t.Fatalf("search symlink: %d %s", response.StatusCode, body)
 		}
-		if response, _ := get(t, baseURL+"/files/linked-directory/"); response.StatusCode != 404 {
-			t.Fatalf("directory symlink status = %d", response.StatusCode)
+		if response, body := get(t, baseURL+"/api/list-files?path=linked-directory"); response.StatusCode != 200 || !hasEntry(decodeJSON[[]model.FileEntry](t, body), "hidden.txt") {
+			t.Fatalf("directory symlink list: %d %s", response.StatusCode, body)
+		}
+		response, body = get(t, baseURL+"/api/search?q=nested-clip&dir=linked-directory")
+		if response.StatusCode != 200 {
+			t.Fatalf("search inside directory symlink: %d %s", response.StatusCode, body)
+		}
+		searchPayload := decodeJSON[model.SearchResponse](t, body)
+		if searchPayload.Count != 1 || searchPayload.Results[0].RelativePath != "linked-directory/nested-clip.mp4" {
+			t.Fatalf("unexpected directory symlink search results: %+v", searchPayload)
+		}
+		response, body = get(t, baseURL+"/files/linked-directory/")
+		if response.StatusCode != 200 || !strings.Contains(body, "<title>SPA</title>") {
+			t.Fatalf("directory symlink page: %d %q", response.StatusCode, body)
+		}
+		response, body = get(t, baseURL+"/files/linked-directory/hidden.txt?raw=1")
+		if response.StatusCode != 200 || body != "hidden" {
+			t.Fatalf("directory symlink raw file: %d %q", response.StatusCode, body)
+		}
+		response, body = get(t, baseURL+"/files/linked-directory/nested-clip.mp4?raw=1")
+		if response.StatusCode != 200 || !strings.HasPrefix(response.Header.Get("Content-Type"), "video/mp4") || body != "nested media" {
+			t.Fatalf("directory symlink raw media: %d %q %q", response.StatusCode, response.Header.Get("Content-Type"), body)
+		}
+		if response, _ := get(t, baseURL+"/files/linked-directory/broken-link?raw=1"); response.StatusCode != 404 {
+			t.Fatalf("missing file under directory symlink status = %d", response.StatusCode)
 		}
 	})
 }
@@ -890,6 +918,36 @@ func TestBlocksSymlinkAliasesIntoDisabledPrivateFiles(t *testing.T) {
 		_, body = get(t, baseURL+"/api/search?q=secret-alias&dir=")
 		if decodeJSON[model.SearchResponse](t, body).Count != 0 {
 			t.Fatalf("search exposed aliases: %s", body)
+		}
+	})
+}
+
+func TestHidesSymlinkAliasesIntoPrivateFilesWhileEnabled(t *testing.T) {
+	withServer(t, nil, func(baseURL string, f *fixture) {
+		fileAlias := filepath.Join(f.paths.FilesDir, "secret-alias.txt")
+		directoryAlias := filepath.Join(f.paths.FilesDir, "private-alias")
+		mustWriteFile(t, filepath.Join(f.paths.PrivateDir, "secret.txt"), "secret")
+		if err := os.Symlink(filepath.Join(f.paths.PrivateDir, "secret.txt"), fileAlias); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		if err := os.Symlink(f.paths.PrivateDir, directoryAlias); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		_, body := get(t, baseURL+"/api/list-files")
+		for _, entry := range decodeJSON[[]model.FileEntry](t, body) {
+			if strings.Contains(entry.Name, "alias") {
+				t.Fatalf("listing exposed private alias %q", entry.Name)
+			}
+		}
+		if response, _ := get(t, baseURL+"/api/list-files?path=private-alias"); response.StatusCode != 403 {
+			t.Fatalf("private directory alias list status = %d", response.StatusCode)
+		}
+		_, body = get(t, baseURL+"/api/search?q=secret-alias&dir=")
+		if decodeJSON[model.SearchResponse](t, body).Count != 0 {
+			t.Fatalf("search exposed private aliases: %s", body)
+		}
+		if response, body := get(t, baseURL+"/files/secret-alias.txt?raw=1"); response.StatusCode != 200 || body != "secret" {
+			t.Fatalf("direct private alias raw file: %d %q", response.StatusCode, body)
 		}
 	})
 }

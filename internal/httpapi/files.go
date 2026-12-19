@@ -37,12 +37,14 @@ func (app *App) handleFiles(writer *responseWriter, request *http.Request) error
 	}
 
 	if stats.IsDir() {
-		if !files.IsSafeExistingPath(app.runtime.Paths.FilesDir, fullPath) ||
+		blocked := app.blockedDirectories()
+		if !files.IsAccessibleDirectory(app.runtime.Paths.FilesDir, fullPath, blocked) ||
+			files.IsIncomingRealPath(app.runtime.Paths, fullPath) ||
 			(!app.runtime.Features.PrivateFiles && files.IsPrivateRealPath(app.runtime.Paths, fullPath)) {
 			return app.sendNotFoundPage(writer, request)
 		}
 		customIndexPath := filepath.Join(fullPath, "index.html")
-		if files.IsSafeExistingPath(app.runtime.Paths.FilesDir, customIndexPath) {
+		if files.IsAccessibleFilePath(app.runtime.Paths.FilesDir, customIndexPath, blocked) {
 			indexStats, err := os.Stat(customIndexPath)
 			if err != nil {
 				return err

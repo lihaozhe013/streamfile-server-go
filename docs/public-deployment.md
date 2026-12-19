@@ -23,9 +23,9 @@ editing it. `publicTrafficLimits` is optional and defaults to `false`; when
 false, this feature installs no request or transfer limits and emits no proxy
 speed-limit header. The other feature flags are independent.
 
-Review the contents of `files/` before publishing. Regular-file symlinks can
-serve targets outside that directory. The `privateFiles` flag controls whether
-direct URLs into the private directory are served.
+Review the contents of `files/` before publishing. File and directory symlinks
+can serve targets outside that directory. The `privateFiles` flag controls
+whether direct URLs into the private directory are served.
 
 ## Keep the backend private
 

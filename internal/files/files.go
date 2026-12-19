@@ -82,14 +82,43 @@ func IsSafeExistingPath(baseDirectory, candidatePath string) bool {
 	return IsWithinDirectory(realBase, realCandidate)
 }
 
-// IsAccessibleFilePath permits regular-file symlinks even when their target is
-// outside the files root, while rejecting directory symlink escapes, broken or
-// non-regular entries, and targets inside any blocked directory.
+func isBlockedRealPath(realCandidate string, blockedDirectories []string) bool {
+	for _, directory := range blockedDirectories {
+		realBlocked, err := realPath(directory)
+		if err != nil || IsWithinDirectory(realBlocked, realCandidate) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsAccessibleDirectory permits directory symlinks, including targets outside
+// the files root, while rejecting broken entries, non-directories, loops, and
+// targets inside any blocked directory.
+func IsAccessibleDirectory(baseDirectory, candidatePath string, blockedDirectories []string) bool {
+	if !IsWithinDirectory(baseDirectory, candidatePath) {
+		return false
+	}
+	stats, err := os.Stat(candidatePath)
+	if err != nil || !stats.IsDir() {
+		return false
+	}
+	realCandidate, err := realPath(candidatePath)
+	if err != nil {
+		return false
+	}
+	return !isBlockedRealPath(realCandidate, blockedDirectories)
+}
+
+// IsAccessibleFilePath permits regular-file symlinks and files reached through
+// directory symlinks even when their targets are outside the files root, while
+// rejecting broken or non-regular entries, loops, and targets inside any
+// blocked directory.
 func IsAccessibleFilePath(baseDirectory, candidatePath string, blockedDirectories []string) bool {
 	if !IsWithinDirectory(baseDirectory, candidatePath) {
 		return false
 	}
-	if !IsSafeExistingPath(baseDirectory, filepath.Dir(candidatePath)) {
+	if !IsAccessibleDirectory(baseDirectory, filepath.Dir(candidatePath), blockedDirectories) {
 		return false
 	}
 
@@ -102,20 +131,23 @@ func IsAccessibleFilePath(baseDirectory, candidatePath string, blockedDirectorie
 	if err != nil {
 		return false
 	}
-	for _, directory := range blockedDirectories {
-		realBlocked, err := realPath(directory)
-		if err != nil {
-			return false
-		}
-		if IsWithinDirectory(realBlocked, realCandidate) {
-			return false
-		}
-	}
-	return true
+	return !isBlockedRealPath(realCandidate, blockedDirectories)
 }
 
 func IsIncomingPath(paths model.RuntimePaths, candidatePath string) bool {
 	return IsWithinDirectory(paths.IncomingDir, candidatePath)
+}
+
+func IsIncomingRealPath(paths model.RuntimePaths, candidatePath string) bool {
+	realIncoming, err := realPath(paths.IncomingDir)
+	if err != nil {
+		return false
+	}
+	realCandidate, err := realPath(candidatePath)
+	if err != nil {
+		return false
+	}
+	return IsWithinDirectory(realIncoming, realCandidate)
 }
 
 func IsPrivatePath(paths model.RuntimePaths, candidatePath string) bool {
@@ -155,7 +187,7 @@ func ListPublicDirectory(directoryPath string, paths model.RuntimePaths, private
 	visible := make([]model.FileEntry, 0, len(entries))
 	for _, entry := range entries {
 		name := entry.Name()
-		if strings.HasPrefix(name, ".") || name == "incoming" || name == "private-files" {
+		if strings.HasPrefix(name, ".") {
 			continue
 		}
 		entryPath := filepath.Join(directoryPath, name)
@@ -167,16 +199,19 @@ func ListPublicDirectory(directoryPath string, paths model.RuntimePaths, private
 			continue
 		}
 		if stats.IsDir() {
-			if !IsSafeExistingPath(paths.FilesDir, entryPath) {
+			if !IsAccessibleDirectory(paths.FilesDir, entryPath, blocked) {
 				continue
 			}
-			if !privateFilesEnabled && IsPrivateRealPath(paths, entryPath) {
+			if IsPrivateRealPath(paths, entryPath) || IsIncomingRealPath(paths, entryPath) {
 				continue
 			}
 			visible = append(visible, model.FileEntry{Name: name, IsDirectory: true})
 			continue
 		}
 		if !IsAccessibleFilePath(paths.FilesDir, entryPath, blocked) {
+			continue
+		}
+		if IsPrivateRealPath(paths, entryPath) || IsIncomingRealPath(paths, entryPath) {
 			continue
 		}
 		visible = append(visible, model.FileEntry{Name: name, IsDirectory: false})

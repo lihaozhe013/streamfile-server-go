@@ -149,7 +149,7 @@ func TestSubtitlePreservesIncomingAndPrivateAccessRules(t *testing.T) {
 	})
 }
 
-func TestSubtitleAllowsRegularFileSymlinksAndBlocksDirectoryAndProtectedTargets(t *testing.T) {
+func TestSubtitleSupportsSymlinksAndBlocksProtectedTargets(t *testing.T) {
 	withServer(t, nil, func(baseURL string, f *fixture) {
 		outsideDir := t.TempDir()
 		outsideFile := filepath.Join(outsideDir, "external.srt")
@@ -164,14 +164,21 @@ func TestSubtitleAllowsRegularFileSymlinksAndBlocksDirectoryAndProtectedTargets(
 		if err := os.Symlink(filepath.Join(f.paths.IncomingDir, "hidden.srt"), filepath.Join(f.paths.FilesDir, "folder", "blocked.srt")); err != nil {
 			t.Skipf("symlinks unavailable: %v", err)
 		}
+		if err := os.Symlink(f.paths.IncomingDir, filepath.Join(f.paths.FilesDir, "folder", "linked-incoming")); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
 		if response, _ := get(t, subtitleURL(baseURL, "folder/linked.srt", "auto")); response.StatusCode != 200 {
 			t.Fatalf("file symlink status = %d", response.StatusCode)
 		}
-		if response, _ := get(t, subtitleURL(baseURL, "folder/linked-dir/external.srt", "auto")); response.StatusCode != 404 {
-			t.Fatalf("directory symlink status = %d", response.StatusCode)
+		response, body := get(t, subtitleURL(baseURL, "folder/linked-dir/external.srt", "auto"))
+		if response.StatusCode != 200 || !strings.Contains(body, "External") {
+			t.Fatalf("directory symlink status = %d body=%s", response.StatusCode, body)
 		}
 		if response, _ := get(t, subtitleURL(baseURL, "folder/blocked.srt", "auto")); response.StatusCode != 404 {
 			t.Fatalf("blocked target status = %d", response.StatusCode)
+		}
+		if response, _ := get(t, subtitleURL(baseURL, "folder/linked-incoming/hidden.srt", "auto")); response.StatusCode != 404 {
+			t.Fatalf("directory symlink into incoming status = %d", response.StatusCode)
 		}
 	})
 }
