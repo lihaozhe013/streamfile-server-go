@@ -166,6 +166,12 @@ backend runs without a watcher, so restart it after Go or config edits.
   `responseWriter` range-error fields to preserve the reference headers,
   `Content-Range`, and JSON `{"error":"Range Not Satisfiable"}` body. Keep the
   range-error fields and `defer` reset when editing file sending.
+- `http.ServeContent` requires a strong ETag match for `If-Range`, but this
+  server intentionally emits weak ETags; Chromium media range retries echo the
+  weak ETag. `serveDiskFile` evaluates and removes `If-Range` first (dropping
+  `Range` for stale validators) so those retries stay 206 partial responses
+  like the reference `send` layer. Keep this normalization when editing file
+  sending.
 - HEAD must be handled explicitly: GET and HEAD share handlers and validation,
   but `writeJSON` / `writeBytes` and `serveDiskFile` suppress bodies while
   preserving the GET headers (including `Content-Length`). HEAD subtitle

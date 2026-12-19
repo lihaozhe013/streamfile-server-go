@@ -316,6 +316,72 @@ func TestSupportsNestedPathsMarkdownAPIAndLegacySearchURLs(t *testing.T) {
 	})
 }
 
+func TestHonorsIfRangeWhenMediaRetriesWithWeakETag(t *testing.T) {
+	withServer(t, nil, func(baseURL string, f *fixture) {
+		content := []byte("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!!")
+		if err := os.WriteFile(filepath.Join(f.paths.FilesDir, "folder", "media.mp4"), content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		fileURL := baseURL + "/files/folder/media.mp4?raw=1"
+		initial, _ := get(t, fileURL)
+		etag := initial.Header.Get("ETag")
+		lastModified := initial.Header.Get("Last-Modified")
+		if !strings.HasPrefix(etag, "W/\"") || lastModified == "" {
+			t.Fatalf("missing validators: etag=%q last-modified=%q", etag, lastModified)
+		}
+
+		cases := []struct {
+			name       string
+			ifRange    string
+			wantStatus int
+			wantBody   string
+		}{
+			{name: "weak etag", ifRange: etag, wantStatus: http.StatusPartialContent, wantBody: string(content[8:16])},
+			{name: "stale etag", ifRange: `W/"stale"`, wantStatus: http.StatusOK, wantBody: string(content)},
+			{name: "last modified", ifRange: lastModified, wantStatus: http.StatusPartialContent, wantBody: string(content[8:16])},
+			{name: "old date", ifRange: "Thu, 01 Jan 1970 00:00:00 GMT", wantStatus: http.StatusOK, wantBody: string(content)},
+		}
+		for _, testCase := range cases {
+			request, err := http.NewRequest(http.MethodGet, fileURL, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header.Set("Range", "bytes=8-15")
+			request.Header.Set("If-Range", testCase.ifRange)
+			response, err := http.DefaultClient.Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(response.Body)
+			_ = response.Body.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.StatusCode != testCase.wantStatus || string(body) != testCase.wantBody {
+				t.Fatalf("%s: status=%d body=%q, want status=%d body=%q", testCase.name, response.StatusCode, body, testCase.wantStatus, testCase.wantBody)
+			}
+			if testCase.wantStatus == http.StatusPartialContent &&
+				response.Header.Get("Content-Range") != "bytes 8-15/64" {
+				t.Fatalf("%s: Content-Range=%q", testCase.name, response.Header.Get("Content-Range"))
+			}
+		}
+
+		request, err := http.NewRequest(http.MethodGet, fileURL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("If-None-Match", etag)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusNotModified {
+			t.Fatalf("If-None-Match status=%d, want 304", response.StatusCode)
+		}
+	})
+}
+
 func TestSupportsFileAndDirectorySymlinks(t *testing.T) {
 	withServer(t, nil, func(baseURL string, f *fixture) {
 		response, _ := get(t, baseURL+"/api/list-files?path="+url.QueryEscape("../outside"))

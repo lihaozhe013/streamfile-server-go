@@ -115,6 +115,9 @@ port <port>`, and the local URL. ANSI styling is used only when stdout and
 - Data files support GET/HEAD, byte ranges (206 and 416), conditional requests,
   and the same cache headers as the reference `send` layer (`Cache-Control:
 public, max-age=0`, weak ETag, `Last-Modified`, `Accept-Ranges: bytes`).
+  `If-Range` requests that echo the weak ETag or carry a non-stale
+  `Last-Modified` date keep their 206 partial response, matching the reference
+  `send` layer; stale validators fall back to a full 200 response.
   Dotfile segments under the data root are allowed; the disk public static
   mount ignores dot-prefixed segments.
 

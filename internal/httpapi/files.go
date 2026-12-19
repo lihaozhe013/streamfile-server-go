@@ -103,13 +103,15 @@ func (app *App) serveDiskFile(writer *responseWriter, request *http.Request, fil
 	}
 	writer.Header().Set("Content-Type", mimeTypeFor(filePath))
 	writer.Header().Set("Cache-Control", "public, max-age=0")
-	writer.Header().Set("ETag", fmt.Sprintf("W/\"%x-%x\"", info.Size(), info.ModTime().UnixMilli()))
+	etag := fmt.Sprintf("W/\"%x-%x\"", info.Size(), info.ModTime().UnixMilli())
+	lastModified := info.ModTime().UTC().Format(http.TimeFormat)
+	writer.Header().Set("ETag", etag)
 	originalContentType := writer.Header().Get("Content-Type")
 	writer.rangeErrorBody = []byte(`{"error":"Range Not Satisfiable"}`)
 	writer.rangeErrorType = originalContentType
 	writer.rangeErrorCC = writer.Header().Get("Cache-Control")
 	writer.rangeErrorETag = writer.Header().Get("ETag")
-	writer.rangeErrorLM = info.ModTime().UTC().Format(http.TimeFormat)
+	writer.rangeErrorLM = lastModified
 	writer.rangeErrorHead = request.Method == http.MethodHead
 	defer func() {
 		writer.rangeErrorBody = nil
@@ -119,8 +121,43 @@ func (app *App) serveDiskFile(writer *responseWriter, request *http.Request, fil
 		writer.rangeErrorLM = ""
 		writer.rangeErrorHead = false
 	}()
-	http.ServeContent(writer, request, filepath.Base(filePath), info.ModTime(), file)
+	rangeRequest := prepareRangeRequest(request, etag, lastModified)
+	http.ServeContent(writer, rangeRequest, filepath.Base(filePath), info.ModTime(), file)
 	return nil
+}
+
+// prepareRangeRequest matches the reference send layer's If-Range behavior.
+// http.ServeContent requires a strong ETag match for If-Range, but this server
+// intentionally emits weak ETags and Chromium media range retries echo them
+// verbatim. Without this normalization those retries fall back to a full 200
+// response and large MP4 files (including HEVC) fail to load their tail
+// metadata.
+func prepareRangeRequest(request *http.Request, etag, lastModified string) *http.Request {
+	ifRange := strings.TrimSpace(request.Header.Get("If-Range"))
+	if ifRange == "" {
+		return request
+	}
+	cloned := request.Clone(request.Context())
+	cloned.Header.Del("If-Range")
+	if !ifRangeMatches(ifRange, etag, lastModified) {
+		cloned.Header.Del("Range")
+	}
+	return cloned
+}
+
+func ifRangeMatches(ifRange, etag, lastModified string) bool {
+	if strings.Contains(ifRange, "\"") {
+		return etag != "" && strings.Contains(ifRange, etag)
+	}
+	ifRangeTime, err := http.ParseTime(ifRange)
+	if err != nil {
+		return false
+	}
+	lastModifiedTime, err := http.ParseTime(lastModified)
+	if err != nil {
+		return false
+	}
+	return !lastModifiedTime.After(ifRangeTime)
 }
 
 func (app *App) sendSpaShell(writer *responseWriter, request *http.Request) error {
